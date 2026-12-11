@@ -18,8 +18,9 @@ A monitoring dashboard is served at `/autopilot/ui`. It shows the line live and 
 | Port | Direction | Channel | Notes |
 |---|---|---|---|
 | portsToExpose (8000) | in | HTTP endpoint | REST API below |
-| simulator_url | out | HTTP endpoint | `POST /robot/speed`, `POST /load/speed`, `POST /reset`, `GET /line` |
-| ml_url | out | HTTP endpoint | `POST /infer` `{"quality": threshold}` returns `{"speed": n}` |
+| input-dataset-1 | in | HTTP endpoint | Simulator address: wire the nodered-simulator `output-dataset` here. Used for `POST /robot/speed`, `POST /load/speed`, `POST /reset`, `GET /line` |
+| input-dataset-2 | in | HTTP endpoint | ML address: wire the speed-prediction `output-dataset` here. Used for `POST /infer` `{"quality": threshold}`, which returns `{"speed": n}` |
+| output-dataset | out | HTTP endpoint | Address of this service: wire it to the nodered-simulator `input-dataset` |
 
 REST API (default port 8000):
 
@@ -40,14 +41,27 @@ REST API (default port 8000):
 ## Parameters
 | Key | valueType | Default | Mandatory | Effect |
 |---|---|---|---|---|
-| simulator_url | STRING | | yes | Base URL of the simulator: its `expose.host` in the workflow export, for example https://alida.devng.alidalab.it/UUID |
-| ml_url | STRING | | yes | Base URL of speed-prediction: its `expose.host` in the workflow export, for example https://alida.devng.alidalab.it/UUID |
+| simulator_url | STRING | | no | Manual simulator URL, for example http://bda-BDA-SERVICE:80. Overrides `input-dataset-1` |
+| ml_url | STRING | | no | Manual speed-prediction URL, for example http://bda-BDA-SERVICE:80. Overrides `input-dataset-2` |
 | quality_threshold | DOUBLE | 0.85 | no | Target good-package ratio (0-1) |
 | batch_size | DOUBLE | 50 | no | Packages per batch quality check |
 | automate | BOOLEAN | false | no | Start with automatic execution enabled |
 
+## Wiring in the ALIDA Designer
+The three services talk through endpoint ports (the HTTP circles of the Designer). Each service exposes its own `output-dataset`. The service that calls it gets the address on its input:
+
+| From (output) | To (input) | Used for |
+|---|---|---|
+| autopilot `output-dataset` | nodered-simulator `input-dataset` | the simulator sends machine events to the autopilot |
+| nodered-simulator `output-dataset` | autopilot `input-dataset-1` | the autopilot sets speeds on the simulator and reads `/line` |
+| speed-prediction `output-dataset` | autopilot `input-dataset-2` | the autopilot calls `/infer` |
+
+The input receives the endpoint asset of the wired output, `{"dataset": {"type": "endpoint", "details": {"url": "http://bda-BDA-SERVICE:80"}}}`. The service reads the in-cluster URL from `dataset.details.url`, so no address has to be typed by hand.
+
+Fallback: if wiring is not possible, leave the ports unwired and set the URL parameter by hand to the in-cluster address `http://bda-BDA-SERVICE:80` shown in the target service page. The URL parameter always wins over the port.
+
 ## Example
-Put the three services in the same workflow **without any edge between them**. An edge creates a dependency, and in a BATCH workflow the target would wait forever for these servers to finish. Save the workflow, open its export and copy the simulator and speed-prediction `expose.host` values into `simulator_url` and `ml_url` (manually or with Global variables). The dashboard is at the autopilot `expose.host` followed by `/autopilot/ui`, for example `https://alida.devng.alidalab.it/UUID/autopilot/ui`. API examples:
+The dashboard is at the autopilot public URL (its `expose.host`) followed by `/autopilot/ui`, for example `https://alida.devng.alidalab.it/UUID/autopilot/ui`. API examples:
 ```
 curl -X POST https://alida.devng.alidalab.it/UUID/threshold -H "Content-Type: application/json" -d '{"threshold": 0.9}'
 curl -X POST https://alida.devng.alidalab.it/UUID/automate
@@ -55,6 +69,7 @@ curl https://alida.devng.alidalab.it/UUID/suggestions
 ```
 
 ## Edge cases
+- If an address is missing (port not wired and URL parameter empty), the service stops at start-up with an explicit message.
 - If the ML service is not up yet, the autopilot retries every 5 s. Until then the suggested robot speed is empty.
 - Messages to the planner and to the executor are throttled to 1 per second, and extra messages are dropped, like the delay nodes of the original flow. The planner throttle is kept separately for each analysis.
 - The same plan is never executed twice in a row.

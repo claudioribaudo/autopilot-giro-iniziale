@@ -58,6 +58,53 @@ class StripAlidaPrefix:
         await self.app(scope, receive, send)
 
 
+def dest(flag):
+    return re.sub(r"[^0-9a-z]+", "_", flag.lower())
+
+
+def _url_from_value(value):
+    """URL from an endpoint-port value. ALIDA passes the asset of the wired output port:
+    {"dataset": {"type": "endpoint", "details": {"url": "http://bda-BDA-SERVICE:80", "format": "endpoint"}}, ...}.
+    A plain http(s) URL is accepted too."""
+    if value in (None, "", "null"):
+        return None
+    value = str(value).strip()
+    if value.startswith("{"):
+        try:
+            data = json.loads(value)
+        except ValueError:
+            return None
+        for path in (("dataset", "details", "url"), ("details", "url"), ("url",)):
+            cur = data
+            for key in path:
+                cur = cur.get(key) if isinstance(cur, dict) else None
+            if isinstance(cur, str) and cur.startswith(("http://", "https://")):
+                return cur.rstrip("/")
+        return None
+    if value.startswith(("http://", "https://")):
+        return value.rstrip("/")
+    return None
+
+
+def resolve_service_url(args, unknown, param, port):
+    """Base URL of another service. Order: the explicit STRING param (manual override), then the endpoint
+    input `port` wired in the Designer (its own value, or any `--PORT.*=` sub-argument holding a URL).
+    Returns (url, source) or (None, None)."""
+    manual = _url_from_value(getattr(args, param, None))
+    if manual:
+        return manual, f"--{param}"
+    url = _url_from_value(getattr(args, dest(port), None))
+    if url:
+        return url, f"--{port}"
+    prefix = f"--{port}."
+    for tok in unknown:
+        if tok.startswith(prefix) and "=" in tok:
+            url = _url_from_value(tok.split("=", 1)[1])
+            if url:
+                return url, tok.split("=", 1)[0]
+    return None, None
+
+
 def now_ms():
     return int(time.time() * 1000)
 

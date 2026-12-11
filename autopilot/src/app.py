@@ -6,12 +6,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
-from arguments import args
+from arguments import args, unknown
 from mapek import Autopilot
-from utils import Notifier, StripAlidaPrefix, http_call, ml_infer, parse_float
+from utils import Notifier, StripAlidaPrefix, http_call, ml_infer, parse_float, resolve_service_url
 
-SIMULATOR_URL = args.simulator_url.rstrip("/")
-ML_URL = args.ml_url.rstrip("/")
+SIMULATOR_URL, SIMULATOR_URL_SOURCE = resolve_service_url(args, unknown, "simulator_url", "input-dataset-1")
+ML_URL, ML_URL_SOURCE = resolve_service_url(args, unknown, "ml_url", "input-dataset-2")
 UI_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "ui.html")
 
 ap = Autopilot(threshold=args.quality_threshold, batch_size=args.batch_size, automate=args.automate,
@@ -54,7 +54,8 @@ ml = MlRequester()
 
 @asynccontextmanager
 async def lifespan(_app):
-    print(f"autopilot started: simulator_url={SIMULATOR_URL} ml_url={ML_URL} threshold={ap.threshold} "
+    print(f"autopilot started: simulator={SIMULATOR_URL} (from {SIMULATOR_URL_SOURCE}) "
+          f"ml={ML_URL} (from {ML_URL_SOURCE}) threshold={ap.threshold} "
           f"batch_size={ap.n_package_to_evaluate} automate={ap.automate}", flush=True)
     ml.request(ap.threshold or 0.75)
     yield

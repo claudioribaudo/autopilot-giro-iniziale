@@ -4,11 +4,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from arguments import args
+from arguments import args, unknown
 from line import Line
-from utils import Notifier, StripAlidaPrefix, num, parse_float
+from utils import Notifier, StripAlidaPrefix, num, parse_float, resolve_service_url
 
-notifier = Notifier(args.autopilot_url, "autopilot")
+AUTOPILOT_URL, AUTOPILOT_URL_SOURCE = resolve_service_url(args, unknown, "autopilot_url", "input-dataset")
+notifier = Notifier(AUTOPILOT_URL, "autopilot")
 line = Line(
     initial_config={
         "load_speed": num(args.load_speed),
@@ -76,7 +77,7 @@ async def lifespan(_app):
     ]
     if args.pallet_speed_cycle_seconds and args.pallet_speed_cycle_seconds > 0:
         tasks.append(asyncio.create_task(ticker("pallet-cycle", args.pallet_speed_cycle_seconds, cycle_pallet_speed)))
-    print(f"line started, config={line.cfg}, autopilot_url={args.autopilot_url}", flush=True)
+    print(f"line started, config={line.cfg}, autopilot={AUTOPILOT_URL} (from {AUTOPILOT_URL_SOURCE})", flush=True)
     yield
     for t in tasks:
         t.cancel()

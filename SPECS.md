@@ -12,16 +12,25 @@ Tre servizi HTTP che si chiamano a vicenda:
                                                                  speed-prediction
 ```
 
-ALIDA non inietta gli URL dei servizi collegati: ogni servizio che chiama un altro
-dichiara un parametro STRING esplicito (`autopilot_url`, `simulator_url`, `ml_url`)
-da valorizzare nel Designer (a mano o tramite Global variables) con il campo `expose.host` del servizio
-chiamato, letto dall'export del workflow dopo il salvataggio (es. `https://alida.devng.alidalab.it/UUID`).
-I servizi accettano le richieste sia con sia senza il prefisso `/UUID`. ALIDA passa la porta come
-`--ports.default.number=8000`.
+I servizi si collegano con le **porte endpoint** del Designer (i cerchi HTTP). Ogni servizio espone la
+propria porta `output-dataset`; chi lo chiama la riceve su un `input-dataset`. La freccia va dal
+server al client, cioè al contrario del percorso dei messaggi:
 
-**Nessuna freccia tra i tre servizi nel Designer.** Una freccia diventa una `dependency`: in un
-workflow BATCH il servizio di destinazione parte solo quando l'origine è terminata, ma questi sono
-server che non terminano mai (deadlock). Inoltre lo schema contiene un ciclo (autopilot → simulatore).
+| Output (server) | Input (client) |
+|---|---|
+| autopilot `output-dataset` | nodered-simulator `input-dataset` |
+| nodered-simulator `output-dataset` | autopilot `input-dataset-1` |
+| speed-prediction `output-dataset` | autopilot `input-dataset-2` |
+
+L'input riceve `{"dataset":{"type":"endpoint","details":{"url":"http://bda-BDA-SERVICE:80",...}}}`:
+il servizio ne estrae l'indirizzo interno al cluster. Come riserva restano i parametri opzionali
+`autopilot_url`, `simulator_url` e `ml_url`, che se valorizzati hanno la precedenza (es.
+`http://bda-BDA-SERVICE:80`). ALIDA passa la porta come `--ports.default.number=8000`. L'URL pubblico
+(`expose.host`, con prefisso `/UUID`) serve solo al browser: per esempio la dashboard dell'autopilot.
+
+Da verificare al primo run: le frecce endpoint non devono bloccare l'avvio come le dipendenze BATCH, e
+il ciclo simulatore ⇄ autopilot deve essere accettato. In caso contrario, collega una sola direzione e
+usa il parametro URL manuale per l'altra.
 
 ---
 
@@ -46,7 +55,7 @@ http-endpoint
 ## 4. User parameters
 | Key | valueType | Default | Mandatory | Effect |
 |---|---|---|---|---|
-| autopilot_url | STRING | — | yes | `expose.host` dell'autopilot, es. https://alida.devng.alidalab.it/UUID |
+| autopilot_url | STRING | — | no | `expose.host` dell'autopilot, es. https://alida.devng.alidalab.it/UUID |
 | load_speed | DOUBLE | 5 | no | Velocità iniziale caricatore pacchi (pezzi/min, 1-20) |
 | pallet_speed | DOUBLE | 10 | no | Velocità iniziale caricatore pallet (pezzi/min, 1-20) |
 | robot_speed | DOUBLE | 4 | no | Velocità iniziale robot (pezzi/min, 1-20) |
@@ -85,8 +94,8 @@ http-endpoint
 ## 4. User parameters
 | Key | valueType | Default | Mandatory | Effect |
 |---|---|---|---|---|
-| simulator_url | STRING | — | yes | `expose.host` del simulatore, es. https://alida.devng.alidalab.it/UUID |
-| ml_url | STRING | — | yes | `expose.host` di speed-prediction, es. https://alida.devng.alidalab.it/UUID |
+| simulator_url | STRING | — | no | `expose.host` del simulatore, es. https://alida.devng.alidalab.it/UUID |
+| ml_url | STRING | — | no | `expose.host` di speed-prediction, es. https://alida.devng.alidalab.it/UUID |
 | quality_threshold | DOUBLE | 0.85 | no | Soglia di qualità (0-1) sotto cui chiedere di rallentare il robot |
 | batch_size | DOUBLE | 50 | no | Numero di pacchi per l'analisi di qualità a lotti |
 | automate | BOOLEAN | false | no | Se true l'autopilot applica da solo le azioni al simulatore |

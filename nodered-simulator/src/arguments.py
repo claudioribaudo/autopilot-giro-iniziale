@@ -14,8 +14,13 @@ parser = argparse.ArgumentParser()
 # REST
 parser.add_argument('--portsToExpose', dest='ports_to_expose', type=str, required=False)
 
-# Outgoing HTTP: base URL of the autopilot service (ALIDA does not inject it)
-parser.add_argument('--autopilot_url', dest='autopilot_url', type=str, required=True)
+# Endpoint ports (Designer HTTP circles). ALIDA passes the endpoint asset of the wired service as JSON
+# {"dataset":{"type":"endpoint","details":{"url":"http://bda-BDA-SERVICE:80",...}},...}
+parser.add_argument('--input-dataset', dest='input_dataset', type=str, required=False, default=None)    # autopilot endpoint
+parser.add_argument('--output-dataset', dest='output_dataset', type=str, required=False, default=None)  # this service's endpoint
+
+# Manual override of the autopilot base URL (used instead of input-dataset when set)
+parser.add_argument('--autopilot_url', dest='autopilot_url', type=str, required=False, default=None)
 
 # Initial line configuration
 parser.add_argument('--load_speed', dest='load_speed', type=float, required=False, default=5)

@@ -1,9 +1,9 @@
 {
   "name": "speed-prediction",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "accessLevel": "PUBLIC",
   "description": "Suggests the robot speed (1-20) needed to reach a target production quality, using the pre-trained Autopilot neural network.",
-  "url": "docker://dockerhub.alidalab.it/alida/restricted/services/speed-prediction:v1.0.0",
+  "url": "docker://dockerhub.alidalab.it/alida/restricted/services/speed-prediction:v1.1.0",
   "properties": [
     {
       "key": "portsToExpose",
@@ -13,9 +13,22 @@
       "mandatory": true,
       "invisible": false,
       "defaultValue": "{\"ports\":[{\"port\":\"8000\",\"name\":\"default\",\"http_model\":\"rest\",\"url\":null}]}"
+    },
+    {
+      "key": "output-dataset",
+      "description": "Endpoint of this service. Wire it to the autopilot input-dataset-2",
+      "type": "application",
+      "valueType": "STRING",
+      "mandatory": false,
+      "invisible": true,
+      "defaultValue": null,
+      "extra": {
+        "datasetType": null,
+        "format": "endpoint"
+      }
     }
   ],
   "markDown": {
-    "value": "# speed-prediction\n\n## What it does\nGiven the desired production quality (0-1), returns the robot speed (integer 1-20) expected to achieve it.\nIt is the ML component of the Autopilot workflow: the autopilot service calls it at start-up and every time\nthe quality threshold changes, and uses the answer as the suggested robot speed.\n\nThe model is the same pre-trained neural network shipped in the original demo image\n(MinMaxScaler, Dense 16 relu, Dense 8 relu, Dense 1 linear, inverse MinMaxScaler, clip 1-20, rounding).\nIts weights are stored in `src/models/weights.json` and evaluated in pure Python, so the image does not need TensorFlow.\nOutputs are identical to the original image for every quality value.\n\n## Input/Output\n| Port | Direction | Channel | Notes |\n|---|---|---|---|\n| portsToExpose (8000) | in | HTTP endpoint | REST API below |\n\nAPI:\n- `POST /infer` with body `{\"quality\": 0.85}` returns `{\"speed\": 10}`.\n- `GET /docs` shows the OpenAPI page.\n\n## Parameters\n_No user-visible parameters._ The only property is `portsToExpose` (default port 8000).\n\n## Example\nAdd the service to the workflow **without any edge** towards the autopilot. Set the autopilot `ml_url` to this service `expose.host` from the workflow export, for example `https://alida.devng.alidalab.it/UUID`.\n```\ncurl -X POST https://alida.devng.alidalab.it/UUID/infer -H \"Content-Type: application/json\" -d '{\"quality\": 0.9}'\n{\"speed\": 6}\n```\nReference values: 0.75 gives 17, 0.80 gives 13, 0.85 gives 10, 0.90 gives 6, 0.95 gives 2.\n\n## Edge cases\n- `quality` missing, not a number or outside [0, 1] returns HTTP 422.\n- The model is static: there is no training endpoint, as in the original service.\n"
+    "value": "# speed-prediction\n\n## What it does\nGiven the desired production quality (0-1), returns the robot speed (integer 1-20) expected to achieve it.\nIt is the ML component of the Autopilot workflow: the autopilot service calls it at start-up and every time\nthe quality threshold changes, and uses the answer as the suggested robot speed.\n\nThe model is the same pre-trained neural network shipped in the original demo image\n(MinMaxScaler, Dense 16 relu, Dense 8 relu, Dense 1 linear, inverse MinMaxScaler, clip 1-20, rounding).\nIts weights are stored in `src/models/weights.json` and evaluated in pure Python, so the image does not need TensorFlow.\nOutputs are identical to the original image for every quality value.\n\n## Input/Output\n| Port | Direction | Channel | Notes |\n|---|---|---|---|\n| portsToExpose (8000) | in | HTTP endpoint | REST API below |\n| output-dataset | out | HTTP endpoint | Address of this service: wire it to the autopilot `input-dataset-2` |\n\nAPI:\n- `POST /infer` with body `{\"quality\": 0.85}` returns `{\"speed\": 10}`.\n- `GET /docs` shows the OpenAPI page.\n\n## Parameters\n_No user-visible parameters._ The only property is `portsToExpose` (default port 8000).\n\n## Example\nIn the Designer wire this service `output-dataset` to the autopilot `input-dataset-2`. The autopilot then receives the in-cluster address of this service, `http://bda-BDA-SERVICE:80`. From outside the cluster the service answers on its public URL (`expose.host`):\n```\ncurl -X POST https://alida.devng.alidalab.it/UUID/infer -H \"Content-Type: application/json\" -d '{\"quality\": 0.9}'\n{\"speed\": 6}\n```\nReference values: 0.75 gives 17, 0.80 gives 13, 0.85 gives 10, 0.90 gives 6, 0.95 gives 2.\n\n## Edge cases\n- `quality` missing, not a number or outside [0, 1] returns HTTP 422.\n- The model is static: there is no training endpoint, as in the original service.\n"
   }
 }

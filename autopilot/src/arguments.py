@@ -14,9 +14,15 @@ parser = argparse.ArgumentParser()
 # REST
 parser.add_argument('--portsToExpose', dest='ports_to_expose', type=str, required=False)
 
-# Outgoing HTTP: base URLs of the other services (ALIDA does not inject them)
-parser.add_argument('--simulator_url', dest='simulator_url', type=str, required=True)
-parser.add_argument('--ml_url', dest='ml_url', type=str, required=True)
+# Endpoint ports (Designer HTTP circles). ALIDA passes the endpoint asset of the wired service as JSON
+# {"dataset":{"type":"endpoint","details":{"url":"http://bda-BDA-SERVICE:80",...}},...}
+parser.add_argument('--input-dataset-1', dest='input_dataset_1', type=str, required=False, default=None)  # simulator endpoint
+parser.add_argument('--input-dataset-2', dest='input_dataset_2', type=str, required=False, default=None)  # speed-prediction endpoint
+parser.add_argument('--output-dataset', dest='output_dataset', type=str, required=False, default=None)    # this service's endpoint
+
+# Manual overrides of the base URLs (used instead of the endpoint ports when set)
+parser.add_argument('--simulator_url', dest='simulator_url', type=str, required=False, default=None)
+parser.add_argument('--ml_url', dest='ml_url', type=str, required=False, default=None)
 
 # Analysis / execution parameters
 parser.add_argument('--quality_threshold', dest='quality_threshold', type=float, required=False, default=0.85)

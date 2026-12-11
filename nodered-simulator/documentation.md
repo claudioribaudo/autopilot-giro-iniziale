@@ -27,7 +27,8 @@ Every `pallet_speed_cycle_seconds` the pallet loader speed is set to a random va
 | Port | Direction | Channel | Notes |
 |---|---|---|---|
 | portsToExpose (8000) | in | HTTP endpoint | REST API below |
-| autopilot_url | out | HTTP endpoint | Events listed above |
+| input-dataset | in | HTTP endpoint | Autopilot address: wire the autopilot `output-dataset` here |
+| output-dataset | out | HTTP endpoint | Address of this service: wire it to the autopilot `input-dataset-1` |
 
 REST API (default port 8000):
 
@@ -49,7 +50,7 @@ REST API (default port 8000):
 ## Parameters
 | Key | valueType | Default | Mandatory | Effect |
 |---|---|---|---|---|
-| autopilot_url | STRING | | yes | Base URL of the autopilot: its `expose.host` in the workflow export, for example https://alida.devng.alidalab.it/UUID |
+| autopilot_url | STRING | | no | Manual autopilot URL, for example http://bda-BDA-SERVICE:80. Overrides `input-dataset` |
 | load_speed | DOUBLE | 5 | no | Initial package loader speed, pieces per minute (1-20) |
 | pallet_speed | DOUBLE | 10 | no | Initial pallet loader speed, pieces per minute (1-20) |
 | robot_speed | DOUBLE | 4 | no | Initial robot speed, pieces per minute (1-20) |
@@ -58,14 +59,28 @@ REST API (default port 8000):
 | ready_pallets | DOUBLE | 10 | no | Pallets available at start |
 | pallet_speed_cycle_seconds | DOUBLE | 300 | no | Period of the random pallet speed disturbance. 0 disables it |
 
+## Wiring in the ALIDA Designer
+The three services talk through endpoint ports (the HTTP circles of the Designer). Each service exposes its own `output-dataset`. The service that calls it gets the address on its input:
+
+| From (output) | To (input) | Used for |
+|---|---|---|
+| autopilot `output-dataset` | nodered-simulator `input-dataset` | the simulator sends machine events to the autopilot |
+| nodered-simulator `output-dataset` | autopilot `input-dataset-1` | the autopilot sets speeds on the simulator and reads `/line` |
+| speed-prediction `output-dataset` | autopilot `input-dataset-2` | the autopilot calls `/infer` |
+
+The input receives the endpoint asset of the wired output, `{"dataset": {"type": "endpoint", "details": {"url": "http://bda-BDA-SERVICE:80"}}}`. The service reads the in-cluster URL from `dataset.details.url`, so no address has to be typed by hand.
+
+Fallback: if wiring is not possible, leave the ports unwired and set the URL parameter by hand to the in-cluster address `http://bda-BDA-SERVICE:80` shown in the target service page. The URL parameter always wins over the port.
+
 ## Example
-Put the simulator, the autopilot and speed-prediction in the same workflow **without any edge between them**. An edge creates a dependency, and in a BATCH workflow the target would wait forever for these servers to finish. Save the workflow, open its export and copy the autopilot `expose.host` (for example `https://alida.devng.alidalab.it/UUID`) into `autopilot_url` (manually or with a Global variable). Then:
+From outside the cluster the service answers on its public URL (the `expose.host`, for example `https://alida.devng.alidalab.it/UUID`):
 ```
 curl https://alida.devng.alidalab.it/UUID/status
 curl -X POST https://alida.devng.alidalab.it/UUID/robot/speed -H "Content-Type: application/json" -d '{"speed": 8}'
 ```
 
 ## Edge cases
+- If neither `input-dataset` nor `autopilot_url` gives an address, the service stops at start-up with an explicit message.
 - If the autopilot is unreachable, events are dropped and logged, and the line keeps running.
 - Camera and Smartwatch locks are not released by the watchdog, as in the original flow. Use `POST /unlock/camera` or `POST /unlock/watch`.
 - Packages scrapped by the camera or the smartwatch carry no `outcome` field, as in the original flow. Only labeler results are `good` or `scrap`.

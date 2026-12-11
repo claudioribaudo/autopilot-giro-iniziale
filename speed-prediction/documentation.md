@@ -14,6 +14,7 @@ Outputs are identical to the original image for every quality value.
 | Port | Direction | Channel | Notes |
 |---|---|---|---|
 | portsToExpose (8000) | in | HTTP endpoint | REST API below |
+| output-dataset | out | HTTP endpoint | Address of this service: wire it to the autopilot `input-dataset-2` |
 
 API:
 - `POST /infer` with body `{"quality": 0.85}` returns `{"speed": 10}`.
@@ -23,7 +24,7 @@ API:
 _No user-visible parameters._ The only property is `portsToExpose` (default port 8000).
 
 ## Example
-Add the service to the workflow **without any edge** towards the autopilot. Set the autopilot `ml_url` to this service `expose.host` from the workflow export, for example `https://alida.devng.alidalab.it/UUID`.
+In the Designer wire this service `output-dataset` to the autopilot `input-dataset-2`. The autopilot then receives the in-cluster address of this service, `http://bda-BDA-SERVICE:80`. From outside the cluster the service answers on its public URL (`expose.host`):
 ```
 curl -X POST https://alida.devng.alidalab.it/UUID/infer -H "Content-Type: application/json" -d '{"quality": 0.9}'
 {"speed": 6}
