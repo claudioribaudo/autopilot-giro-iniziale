@@ -1,0 +1,20 @@
+services:
+  service:
+    build: .
+    ports:
+      - "8002:8000"
+    command:
+      - --ports.default.number=8000
+      - --ports.default.http_model=rest
+      - --simulator_url
+      - http://host.docker.internal:8001
+      - --ml_url
+      - http://host.docker.internal:8003
+      - --quality_threshold
+      - "0.85"
+      - --batch_size
+      - "50"
+      - --automate
+      - "false"
+    volumes:
+      - ./resources:/resources

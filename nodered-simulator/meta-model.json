@@ -1,0 +1,93 @@
+{
+  "name": "nodered-simulator",
+  "version": "1.0.0",
+  "accessLevel": "PUBLIC",
+  "description": "Packaging line simulator (loaders, robot, camera, smartwatch, labeler) that streams machine status and package outcomes to the Autopilot over HTTP.",
+  "url": "docker://dockerhub.alidalab.it/alida/restricted/services/nodered-simulator:v1.0.0",
+  "properties": [
+    {
+      "key": "portsToExpose",
+      "description": "HTTP port exposed by the service",
+      "type": "application",
+      "valueType": "JSON",
+      "mandatory": true,
+      "invisible": false,
+      "defaultValue": "{\"ports\":[{\"port\":\"8000\",\"name\":\"default\",\"http_model\":\"rest\",\"url\":null}]}"
+    },
+    {
+      "key": "autopilot_url",
+      "description": "Base URL of the autopilot: its expose.host in the workflow export, e.g. https://alida.devng.alidalab.it/UUID",
+      "type": "application",
+      "valueType": "STRING",
+      "mandatory": true,
+      "invisible": false,
+      "defaultValue": null
+    },
+    {
+      "key": "load_speed",
+      "description": "Initial package loader speed in pieces per minute (1-20)",
+      "type": "application",
+      "valueType": "DOUBLE",
+      "mandatory": false,
+      "invisible": false,
+      "defaultValue": "5"
+    },
+    {
+      "key": "pallet_speed",
+      "description": "Initial pallet loader speed in pieces per minute (1-20)",
+      "type": "application",
+      "valueType": "DOUBLE",
+      "mandatory": false,
+      "invisible": false,
+      "defaultValue": "10"
+    },
+    {
+      "key": "robot_speed",
+      "description": "Initial robot speed in pieces per minute (1-20)",
+      "type": "application",
+      "valueType": "DOUBLE",
+      "mandatory": false,
+      "invisible": false,
+      "defaultValue": "4"
+    },
+    {
+      "key": "max_queue_size",
+      "description": "Maximum size of every queue before the upstream machine blocks",
+      "type": "application",
+      "valueType": "DOUBLE",
+      "mandatory": false,
+      "invisible": false,
+      "defaultValue": "20"
+    },
+    {
+      "key": "ready_packages",
+      "description": "Empty packages available at start",
+      "type": "application",
+      "valueType": "DOUBLE",
+      "mandatory": false,
+      "invisible": false,
+      "defaultValue": "500"
+    },
+    {
+      "key": "ready_pallets",
+      "description": "Pallets available at start",
+      "type": "application",
+      "valueType": "DOUBLE",
+      "mandatory": false,
+      "invisible": false,
+      "defaultValue": "10"
+    },
+    {
+      "key": "pallet_speed_cycle_seconds",
+      "description": "Every N seconds set a random pallet loader speed 1-20 as a disturbance. 0 disables it",
+      "type": "application",
+      "valueType": "DOUBLE",
+      "mandatory": false,
+      "invisible": false,
+      "defaultValue": "300"
+    }
+  ],
+  "markDown": {
+    "value": "# nodered-simulator\n\n## What it does\nSimulates the packaging line of the Autopilot demo (Python port of the original Node-RED flow):\n\n1. **Package loader** creates an empty package every 60/load_speed seconds.\n2. **Pallet loader** creates a pallet every 60/pallet_speed seconds.\n3. **Robot** takes one package and one pallet every 60/robot_speed seconds. Its quality goes from 99% at low speed to 90% at high speed (sigmoid centred on speed 10).\n4. **Camera**, **Smartwatch** and **Labeler** inspect one package every 5 s each. A package passes each check with probability equal to the robot quality.\n5. Packages end in the **Good area** or the **Scrap area**.\n\nEvery queue holds at most `max_queue_size` items. When a queue is full the upstream machine becomes `blocked`. A watchdog (every 3 s) unlocks the loaders and the robot as soon as their queue has room again. The robot is `starving` when it has no package or no pallet. Energy consumption grows exponentially with speed.\n\nAt every cycle the simulator sends the machine status and each finished package to the autopilot over HTTP:\n\n| Call | When |\n|---|---|\n| `POST {autopilot_url}/package` | every package loader cycle |\n| `POST {autopilot_url}/pallet` | every pallet loader cycle |\n| `POST {autopilot_url}/robot` | every robot cycle |\n| `POST {autopilot_url}/good_area` | package passed all checks |\n| `POST {autopilot_url}/scrap_area` | package failed a check |\n\nEvery `pallet_speed_cycle_seconds` the pallet loader speed is set to a random value between 1 and 20. This is the disturbance of the original demo, which the autopilot has to compensate.\n\n## Input/Output\n| Port | Direction | Channel | Notes |\n|---|---|---|---|\n| portsToExpose (8000) | in | HTTP endpoint | REST API below |\n| autopilot_url | out | HTTP endpoint | Events listed above |\n\nREST API (default port 8000):\n\n| Method | Path | Body | Effect |\n|---|---|---|---|\n| GET | /status | | Counters, rates, machine status, queues, config |\n| GET | /line | | Last event per station plus conveyor contents (used by the autopilot UI) |\n| POST | /config | `{\"load_speed\":5,\"robot_speed\":4,...}` | Updates any numeric config field |\n| POST | /robot/speed | `{\"speed\": 1-20}` | Robot speed |\n| POST | /robot/speed/low | | Robot speed preset 2 (high quality) |\n| POST | /robot/speed/high | | Robot speed preset 18 (low quality) |\n| POST | /load/speed | `{\"speed\": 1-20}` | Package loader speed |\n| POST | /pallet/speed | `{\"speed\": 1-20}` | Pallet loader speed |\n| POST | /unlock/{machine} | | Manual unlock: load, robot, camera, watch, label or all |\n| POST | /pallets/refill | `{\"amount\": 5}` | Adds ready pallets |\n| POST | /packages/refill | `{\"amount\": 200}` | Adds ready packages |\n| POST | /reset | | Full reset of queues, counters and locks |\n\n## Parameters\n| Key | valueType | Default | Mandatory | Effect |\n|---|---|---|---|---|\n| autopilot_url | STRING | | yes | Base URL of the autopilot: its `expose.host` in the workflow export, for example https://alida.devng.alidalab.it/UUID |\n| load_speed | DOUBLE | 5 | no | Initial package loader speed, pieces per minute (1-20) |\n| pallet_speed | DOUBLE | 10 | no | Initial pallet loader speed, pieces per minute (1-20) |\n| robot_speed | DOUBLE | 4 | no | Initial robot speed, pieces per minute (1-20) |\n| max_queue_size | DOUBLE | 20 | no | Capacity of each queue |\n| ready_packages | DOUBLE | 500 | no | Empty packages available at start |\n| ready_pallets | DOUBLE | 10 | no | Pallets available at start |\n| pallet_speed_cycle_seconds | DOUBLE | 300 | no | Period of the random pallet speed disturbance. 0 disables it |\n\n## Example\nPut the simulator, the autopilot and speed-prediction in the same workflow **without any edge between them**. An edge creates a dependency, and in a BATCH workflow the target would wait forever for these servers to finish. Save the workflow, open its export and copy the autopilot `expose.host` (for example `https://alida.devng.alidalab.it/UUID`) into `autopilot_url` (manually or with a Global variable). Then:\n```\ncurl https://alida.devng.alidalab.it/UUID/status\ncurl -X POST https://alida.devng.alidalab.it/UUID/robot/speed -H \"Content-Type: application/json\" -d '{\"speed\": 8}'\n```\n\n## Edge cases\n- If the autopilot is unreachable, events are dropped and logged, and the line keeps running.\n- Camera and Smartwatch locks are not released by the watchdog, as in the original flow. Use `POST /unlock/camera` or `POST /unlock/watch`.\n- Packages scrapped by the camera or the smartwatch carry no `outcome` field, as in the original flow. Only labeler results are `good` or `scrap`.\n- Pulsar producers, the StreamPipes integration and the 3D visualizer of the original demo are not included.\n- State is kept in memory: a restart starts a fresh line.\n"
+  }
+}

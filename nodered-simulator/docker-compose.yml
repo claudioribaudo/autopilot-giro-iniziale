@@ -1,0 +1,26 @@
+services:
+  service:
+    build: .
+    ports:
+      - "8001:8000"
+    command:
+      - --ports.default.number=8000
+      - --ports.default.http_model=rest
+      - --autopilot_url
+      - http://host.docker.internal:8002
+      - --load_speed
+      - "5"
+      - --pallet_speed
+      - "10"
+      - --robot_speed
+      - "4"
+      - --max_queue_size
+      - "20"
+      - --ready_packages
+      - "500"
+      - --ready_pallets
+      - "10"
+      - --pallet_speed_cycle_seconds
+      - "300"
+    volumes:
+      - ./resources:/resources

@@ -1,0 +1,10 @@
+services:
+  service:
+    build: .
+    ports:
+      - "8003:8000"
+    command:
+      - --ports.default.number=8000
+      - --ports.default.http_model=rest
+    volumes:
+      - ./resources:/resources

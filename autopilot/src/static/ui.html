@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AUTOPILOT — Packaging Line Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@300;400;600;700;900&family=Barlow:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg:#0a0c10; --surface:#111520; --surface2:#161b28;
+  --border:#1e2740; --border-bright:#2a3654;
+  --accent:#00c8ff; --accent2:#0077ff;
+  --good:#00e676; --bad:#ff3d5a; --warn:#ffab00;
+  --text:#c8d8f0; --text-dim:#5a6a8a; --text-bright:#e8f0ff;
+  --mono:'Share Tech Mono',monospace;
+  --head:'Barlow Condensed',sans-serif;
+  --body:'Barlow',sans-serif;
+  --CW:230px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--body);overflow:hidden;}
+#app{display:flex;flex-direction:column;height:100vh;overflow:hidden;}
+
+/* ── TOPBAR ── */
+#topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 24px;height:54px;background:var(--surface);
+  border-bottom:1px solid var(--border);flex-shrink:0;gap:16px;
+}
+.logo{display:flex;align-items:center;gap:10px;}
+.logo-img{
+  height:36px;
+  width:auto;
+  object-fit:contain;
+  border-radius:4px;
+}
+.logo-text{font-family:var(--head);font-weight:900;font-size:20px;letter-spacing:4px;color:var(--text-bright);}
+.logo-sub{font-family:var(--mono);font-size:9px;color:var(--text-dim);letter-spacing:2px;margin-top:-3px;}
+.topbar-mid{display:flex;align-items:center;gap:20px;flex:1;justify-content:center;}
+.pill{display:flex;align-items:center;gap:7px;background:var(--surface2);border:1px solid var(--border);border-radius:4px;padding:4px 11px;font-family:var(--mono);font-size:10.5px;color:var(--text-dim);}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--text-dim);flex-shrink:0;}
+.dot.live{background:var(--good);box-shadow:0 0 5px var(--good);animation:pulse 2s infinite;}
+.dot.err{background:var(--bad);}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.ap-wrap{display:flex;align-items:center;gap:12px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:5px 14px;}
+.ap-lbl{font-family:var(--head);font-weight:700;font-size:12px;letter-spacing:3px;text-transform:uppercase;color:var(--text-dim);transition:color .3s;}
+.ap-lbl.on{color:var(--accent);}
+.ap-sub{font-family:var(--mono);font-size:8.5px;color:var(--text-dim);margin-top:1px;}
+.tog{position:relative;width:48px;height:24px;cursor:pointer;flex-shrink:0;}
+.tog input{opacity:0;width:0;height:0;}
+.tog-track{position:absolute;inset:0;background:var(--border-bright);border-radius:12px;transition:background .3s;}
+.tog input:checked+.tog-track{background:var(--accent2);}
+.tog-knob{position:absolute;top:3px;left:3px;width:18px;height:18px;background:#fff;border-radius:50%;transition:transform .3s;box-shadow:0 1px 3px rgba(0,0,0,.5);}
+.tog input:checked~.tog-knob{transform:translateX(24px);}
+#clock{font-family:var(--mono);font-size:12px;color:var(--text-dim);letter-spacing:2px;white-space:nowrap;}
+
+/* ── MAIN AREA ── */
+#main{display:flex;flex:1;overflow:hidden;flex-direction:column;}
+
+/* ── PIPELINE + CONTROLS AREA ── */
+#pipe-wrap{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+#pipe-scroll{flex:1;overflow:auto;display:flex;align-items:center;padding:0 28px;}
+#pipe-scroll::-webkit-scrollbar{height:6px;width:6px;}
+#pipe-scroll::-webkit-scrollbar-track{background:var(--bg);}
+#pipe-scroll::-webkit-scrollbar-thumb{background:var(--border-bright);border-radius:3px;}
+
+#pipeline{
+  display:flex;
+  align-items:center;
+  gap:0;
+  flex-shrink:0;
+  margin:auto;
+  padding:24px 0;
+}
+
+.stage-group{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:0;
+  flex-shrink:0;
+}
+
+.card-pair{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  align-self:center;
+}
+
+/* ── CARDS ── */
+.scard{
+  width:var(--CW);
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:8px;
+  overflow:hidden;
+  transition:border-color .25s,box-shadow .25s;
+  display:flex;
+  flex-direction:column;
+}
+.scard.qok {border-color:#00e67640;box-shadow:0 0 12px #00e67610;}
+.scard.qbad{border-color:#ff3d5a40;box-shadow:0 0 12px #ff3d5a10;}
+
+.tbar{height:3px;flex-shrink:0;}
+.t-loader {background:linear-gradient(90deg,#0077ff,#00c8ff);}
+.t-robot  {background:linear-gradient(90deg,#7c3aed,#c026d3);}
+.t-quality{background:linear-gradient(90deg,#ea580c,#facc15);}
+.t-pick   {background:linear-gradient(90deg,#16a34a,#4ade80);}
+.t-scrap  {background:linear-gradient(90deg,#9f1239,#f43f5e);}
+
+.chead{padding:6px 10px 5px;background:var(--surface2);border-bottom:1px solid var(--border);}
+.cact{font-family:var(--head);font-weight:700;font-size:11.5px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-bright);line-height:1.2;}
+.ccid{font-family:var(--mono);font-size:9.5px;color:var(--accent);letter-spacing:.8px;margin-top:1px;}
+
+.cbody{padding:7px 10px;display:flex;flex-direction:column;gap:3px;flex:1;}
+.kv{display:flex;align-items:baseline;justify-content:space-between;gap:4px;}
+.kk{font-family:var(--mono);font-size:9px;color:var(--text-dim);white-space:nowrap;}
+.kv_{font-family:var(--mono);font-size:10px;font-weight:bold;color:var(--text-bright);text-align:right;white-space:nowrap;}
+.kv_.g{color:var(--good);} .kv_.b{color:var(--bad);} .kv_.w{color:var(--warn);}
+
+.qbadge{display:flex;align-items:center;justify-content:center;gap:5px;padding:4px 8px;border-radius:4px;font-family:var(--head);font-weight:700;font-size:12px;letter-spacing:2px;margin-top:3px;}
+.qbadge.p{background:#00e67614;color:var(--good);border:1px solid #00e67638;}
+.qbadge.f{background:#ff3d5a14;color:var(--bad); border:1px solid #ff3d5a38;}
+.qbadge.u{background:#1a2035;   color:var(--text-dim);border:1px solid var(--border);}
+
+.arrow-conn{
+  display:flex;
+  align-items:center;
+  align-self:center;
+  flex-shrink:0;
+}
+
+/* ── CONTROLS BAR ── */
+#controls{
+  background:var(--surface);border-top:1px solid var(--border);
+  padding:9px 20px;display:flex;align-items:center;gap:14px;flex-shrink:0;flex-wrap:wrap;
+}
+.cgrp{display:flex;align-items:center;gap:9px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:6px 12px;}
+.clbl{font-family:var(--head);font-weight:600;font-size:10.5px;letter-spacing:2px;text-transform:uppercase;color:var(--text-dim);white-space:nowrap;}
+.cval{font-family:var(--mono);font-size:11.5px;color:var(--accent);min-width:30px;text-align:right;}
+input[type=range]{-webkit-appearance:none;width:95px;height:4px;background:var(--border-bright);border-radius:2px;outline:none;cursor:pointer;}
+input[type=range]:disabled{opacity:.35;cursor:not-allowed;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--accent);cursor:pointer;box-shadow:0 0 5px var(--accent2);}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--accent);cursor:pointer;border:none;}
+.btn{font-family:var(--head);font-weight:700;font-size:10.5px;letter-spacing:1.5px;text-transform:uppercase;padding:6px 13px;border-radius:5px;border:1px solid;cursor:pointer;transition:all .18s;white-space:nowrap;}
+.btn:disabled{opacity:.35;cursor:not-allowed;}
+.btn-d{background:transparent;border-color:var(--bad);color:var(--bad);}
+.btn-d:not(:disabled):hover{background:var(--bad);color:#fff;box-shadow:0 0 10px #ff3d5a44;}
+.btn-p{background:var(--accent2);border-color:var(--accent);color:#fff;}
+.btn-p:not(:disabled):hover{background:var(--accent);box-shadow:0 0 10px var(--accent);}
+
+/* ── LOG PANEL — bottom horizontal strip ── */
+#log-panel{
+  height:200px;
+  min-height:160px;
+  background:var(--surface);
+  border-top:1px solid var(--border);
+  display:flex;
+  flex-direction:column;
+  flex-shrink:0;
+}
+.lhdr{
+  padding:7px 15px;
+  border-bottom:1px solid var(--border);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-shrink:0;
+}
+.ltitle{font-family:var(--head);font-weight:700;font-size:12px;letter-spacing:3px;text-transform:uppercase;color:var(--text-bright);}
+.lbadge{font-family:var(--mono);font-size:9.5px;color:var(--text-dim);background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:2px 7px;}
+
+/* Horizontal scrolling log list */
+#log-list{
+  flex:1;
+  overflow-x:hidden;
+  overflow-y:auto;
+  padding:8px 10px;
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  align-items:stretch;
+}
+#log-list::-webkit-scrollbar{height:4px;}
+#log-list::-webkit-scrollbar-track{background:var(--bg);}
+#log-list::-webkit-scrollbar-thumb{background:var(--border-bright);border-radius:2px;}
+
+.le{
+  padding:7px 9px;
+  border-radius:5px;
+  border-left:3px solid;
+  background:var(--surface2);
+  animation:li .22s ease;
+  width:100%;
+  box-sizing:border-box;
+}
+@keyframes li{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.le.op{border-color:var(--accent2);} .le.ap{border-color:var(--warn);} .le.ok{border-color:var(--good);} .le.er{border-color:var(--bad);}
+.lts{font-family:var(--mono);font-size:8.5px;color:var(--text-dim);margin-bottom:2px;}
+.ltag{display:inline-block;font-family:var(--mono);font-size:7.5px;letter-spacing:1px;padding:1px 5px;border-radius:3px;margin-bottom:3px;text-transform:uppercase;}
+.le.op .ltag{background:#0077ff28;color:var(--accent2);border:1px solid #0077ff38;}
+.le.ap .ltag{background:#ffab0028;color:var(--warn);border:1px solid #ffab0038;}
+.le.ok .ltag{background:#00e67628;color:var(--good);border:1px solid #00e67638;}
+.le.er .ltag{background:#ff3d5a28;color:var(--bad);border:1px solid #ff3d5a38;}
+.lmsg{font-family:var(--body);font-size:11px;color:var(--text);line-height:1.4;}
+
+/* ── LOADING ── */
+#loading{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;z-index:9999;transition:opacity .4s;}
+.spin{width:38px;height:38px;border:2.5px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:sp 1s linear infinite;}
+@keyframes sp{to{transform:rotate(360deg)}}
+body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.035) 2px,rgba(0,0,0,.035) 4px);pointer-events:none;z-index:999;}
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spin"></div>
+  <div style="font-family:var(--mono);font-size:11px;color:var(--text-dim);letter-spacing:2px;">CONNECTING TO LINE…</div>
+</div>
+
+<div id="app">
+  <!-- TOPBAR -->
+  <div id="topbar">
+    <div class="logo">
+      <img
+        class="logo-img"
+        src="https://raw.githubusercontent.com/Engineering-Research-and-Development/autopilot/refs/heads/main/docs/imgs/ENG24_LOGO-AVANT_WHITE.png"
+        alt="PROJECT logo"
+        onerror="this.style.display='none'"
+      />
+      <img
+        class="logo-img"
+        src="https://raw.githubusercontent.com/Engineering-Research-and-Development/autopilot/main/docs/imgs/logo_white.png"
+        alt="AUTOPILOT logo"
+        onerror="this.style.display='none';document.getElementById('logo-fallback').style.display='flex';"
+      />
+      <!-- fallback hex badge if image fails to load -->
+      <div id="logo-fallback" style="display:none;width:30px;height:30px;background:linear-gradient(135deg,var(--accent2),var(--accent));clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);align-items:center;justify-content:center;font-size:11px;font-family:var(--mono);color:#fff;font-weight:bold;">AP</div>
+      <div>
+        <div class="logo-text">AUTOPILOT</div>
+        <div class="logo-sub">PACKAGING LINE MONITOR</div>
+      </div>
+    </div>
+    <div class="topbar-mid">
+      <div class="pill"><div class="dot" id="dot"></div><span id="conn-lbl">CONNECTING</span></div>
+      <div class="pill"><span style="color:var(--text-dim)">UPDATED</span>&nbsp;<span id="upd" style="color:var(--text-bright)">—</span></div>
+      <div id="clock"></div>
+    </div>
+    <div class="ap-wrap">
+      <div><div class="ap-lbl" id="ap-lbl">AUTOPILOT</div><div class="ap-sub" id="ap-sub">DISABLED</div></div>
+      <label class="tog">
+        <input type="checkbox" id="ap-tog"/>
+        <div class="tog-track"></div>
+        <div class="tog-knob"></div>
+      </label>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div id="main">
+    <div id="pipe-wrap">
+      <!-- PIPELINE: built entirely by JS -->
+      <div id="pipe-scroll">
+        <div id="pipeline"></div>
+      </div>
+
+      <!-- CONTROLS -->
+      <div id="controls">
+        <button class="btn btn-d" id="btn-rst">⟳ RESET LINE</button>
+        <div class="cgrp">
+          <span class="clbl">Robot Speed</span>
+          <input type="range" id="sl-rb" min="1" max="20" value="10"/>
+          <span class="cval" id="v-rb">10</span>
+          <button class="btn btn-p sm" id="bt-rb">SET</button>
+        </div>
+        <div class="cgrp">
+          <span class="clbl">Loader Speed</span>
+          <input type="range" id="sl-ld" min="1" max="20" value="7"/>
+          <span class="cval" id="v-ld">7</span>
+          <button class="btn btn-p sm" id="bt-ld">SET</button>
+        </div>
+        <div class="cgrp">
+          <span class="clbl">Quality Threshold</span>
+          <input type="range" id="sl-th" min="0" max="1" step="0.01" value="0.5"/>
+          <span class="cval" id="v-th">0.50</span>
+          <button class="btn btn-p sm" id="bt-th">SET</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- LOG — bottom horizontal strip -->
+    <div id="log-panel">
+      <div class="lhdr">
+        <div class="ltitle">Activity Log</div>
+        <div class="lbadge" id="lcnt">0 entries</div>
+      </div>
+      <div id="log-list"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// API base = this page's URL without the trailing /autopilot/ui (works behind ALIDA path prefixes)
+const BASE = window.location.pathname.replace(/\/autopilot\/ui\/?$/, '').replace(/\/$/, '')
+console.log(BASE)
+let autopilot=false, logN=0, lastSug=null;
+
+/* ── CLOCK ── */
+function tick(){
+  document.getElementById('clock').textContent=
+    new Date().toLocaleTimeString('en-GB',{hour12:false})+'  '+
+    new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}).toUpperCase();
+}
+setInterval(tick,1000);tick();
+
+/* ── LOG ── */
+function log(type,tag,msg){
+  logN++;
+  const c=document.getElementById('log-list');
+  const ts=new Date().toLocaleTimeString('en-GB',{hour12:false});
+  const e=document.createElement('div');
+  e.className=`le ${type}`;
+  e.innerHTML=`<div class="lts">${ts}</div><span class="ltag">${tag}</span><div class="lmsg">${msg}</div>`;
+  // prepend = newest on the left
+  c.appendChild(e);
+  c.scrollTop = c.scrollHeight;
+  document.getElementById('lcnt').textContent=logN+' entr'+(logN===1?'y':'ies');
+}
+
+/* ── API ── */
+async function post(path,body,desc){
+  try{
+    const o={method:'POST',headers:{'Content-Type':'application/json'}};
+    if(body!==undefined) o.body=JSON.stringify(body);
+    const r=await fetch(BASE+path,o);
+    log(r.ok?'ok':'er',r.ok?'OK':'ERR',`${desc} → ${r.ok?'Success ('+r.status+')':'Failed ('+r.status+')'}`);
+    return r.ok;
+  }catch(e){log('er','ERR',`${desc} → ${e.message}`);return false;}
+}
+
+/* ── AUTOPILOT ── */
+document.getElementById('ap-tog').addEventListener('change',async e=>{
+  const on=e.target.checked;
+  const ok=await post('/automate',undefined,`Autopilot ${on?'ENABLE':'DISABLE'}`);
+  if(ok){autopilot=on;apUI();}else e.target.checked=!on;
+});
+function apUI(){
+  document.getElementById('ap-lbl').className='ap-lbl'+(autopilot?' on':'');
+  document.getElementById('ap-sub').textContent=autopilot?'ENABLED':'DISABLED';
+  ['btn-rst','sl-rb','bt-rb','sl-ld','bt-ld','sl-th','bt-th']
+    .forEach(id=>{const el=document.getElementById(id);if(el)el.disabled=autopilot;});
+}
+
+/* ── SLIDERS ── */
+function sl(id,vid,dec){
+  const s=document.getElementById(id),v=document.getElementById(vid);
+  s.addEventListener('input',()=>{v.textContent=parseFloat(s.value).toFixed(dec);s._u=true;});
+}
+sl('sl-rb','v-rb',0);sl('sl-ld','v-ld',0);sl('sl-th','v-th',2);
+
+document.getElementById('btn-rst').addEventListener('click',async()=>{
+  await post('/reset',undefined,'Reset line');
+  await post('/analysis/package/reset',undefined,'Reset pkg analysis');
+});
+document.getElementById('bt-rb').addEventListener('click',async()=>{
+  const s=+document.getElementById('sl-rb').value;
+  await post('/robot/speed',{speed:s},`Robot speed → ${s}`);
+});
+document.getElementById('bt-ld').addEventListener('click',async()=>{
+  const s=+document.getElementById('sl-ld').value;
+  await post('/load/speed',{speed:s},`Loader speed → ${s}`);
+});
+document.getElementById('bt-th').addEventListener('click',async()=>{
+  const t=parseFloat(document.getElementById('sl-th').value);
+  await post('/threshold',{threshold:t},`Quality threshold → ${t.toFixed(2)}`);
+});
+
+/* ── BUILD PIPELINE ── */
+function buildPipeline(){
+  const p=document.getElementById('pipeline');
+  p.innerHTML='';
+
+  function arrow(label='',color='#2a3654',dashed=false){
+    const W=52, H=40;
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('width',W);svg.setAttribute('height',H);
+    svg.style.flexShrink='0';svg.style.alignSelf='center';
+    const mid=H/2;
+    svg.innerHTML=`
+      <line x1="2" y1="${mid}" x2="${W-10}" y2="${mid}"
+        stroke="${color}" stroke-width="1.5" ${dashed?'stroke-dasharray="4 3"':''}/>
+      <polygon points="${W-10},${mid-4} ${W},${mid} ${W-10},${mid+4}" fill="${color}"/>
+      ${label?`<text x="${W/2}" y="${mid-6}" text-anchor="middle"
+        fill="${color}" font-size="7.5" font-family="Share Tech Mono,monospace"
+        letter-spacing="1">${label}</text>`:''}`;
+    const wrap=document.createElement('div');
+    wrap.className='arrow-conn';
+    wrap.appendChild(svg);
+    return wrap;
+  }
+
+  function card(id,tbarClass){
+    const el=document.createElement('div');
+    el.className='scard';el.id='c-'+id;
+    el.innerHTML=`
+      <div class="tbar ${tbarClass}"></div>
+      <div class="chead">
+        <div class="cact" id="act-${id}">—</div>
+        <div class="ccid" id="cid-${id}">—</div>
+      </div>
+      <div class="cbody" id="body-${id}"></div>`;
+    return el;
+  }
+
+  function group(...cards){
+    const g=document.createElement('div');
+    g.className='stage-group';
+    const pair=document.createElement('div');
+    pair.className='card-pair';
+    cards.forEach(c=>pair.appendChild(c));
+    g.appendChild(pair);
+    return g;
+  }
+
+  const cPkg=card('load-package','t-loader');
+  const cPlt=card('load-pallet','t-loader');
+  p.appendChild(group(cPkg,cPlt));
+  p.appendChild(arrow());
+
+  const cRob=card('robot','t-robot');
+  p.appendChild(group(cRob));
+  p.appendChild(arrow());
+
+  const cCam=card('camera','t-quality');
+  p.appendChild(group(cCam));
+  p.appendChild(arrow());
+
+  const cSmt=card('smartwatch','t-quality');
+  p.appendChild(group(cSmt));
+  p.appendChild(arrow());
+
+  const cLab=card('labeler','t-quality');
+  p.appendChild(group(cLab));
+  p.appendChild(arrow());
+
+  const cPick=card('pick-area','t-pick');
+  const cScrap=card('scrap-area','t-scrap');
+  p.appendChild(group(cPick,cScrap));
+
+  setBodyDefault();
+}
+
+function kv(k,v,vc=''){
+  return `<div class="kv"><span class="kk">${k}</span><span class="kv_ ${vc}">${v}</span></div>`;
+}
+function qbadge(ok){
+  if(ok===null||ok===undefined) return `<div class="qbadge u">— PENDING —</div>`;
+  return ok?`<div class="qbadge p">✓ PASS</div>`:`<div class="qbadge f">✗ FAIL</div>`;
+}
+function stc(s){
+  if(!s)return'';const l=s.toLowerCase();
+  if(l.includes('produc')||l.includes('run')||l.includes('activ'))return'g';
+  if(l.includes('stop')||l.includes('idle')||l.includes('wait'))return'w';
+  if(l.includes('error')||l.includes('fail'))return'b';
+  return'';
+}
+
+function setBodyDefault(){
+  const b=id=>document.getElementById('body-'+id);
+  const a=id=>document.getElementById('act-'+id);
+  if(a('load-package'))a('load-package').textContent='Load Package';
+  if(a('load-pallet')) a('load-pallet').textContent='Load Pallets';
+  if(a('robot'))       a('robot').textContent='Robot Processing';
+  if(a('camera'))      a('camera').textContent='Camera Inspection';
+  if(a('smartwatch'))  a('smartwatch').textContent='Smartwatch Inspection';
+  if(a('labeler'))     a('labeler').textContent='Apply & Verify Label';
+  if(a('pick-area'))   a('pick-area').textContent='Pick Area';
+  if(a('scrap-area'))  a('scrap-area').textContent='Scrap Area';
+
+  if(b('load-package'))b('load-package').innerHTML=kv('Machine Status','—')+kv('Charger Speed','—')+kv('Power','— kW');
+  if(b('load-pallet')) b('load-pallet').innerHTML=kv('Machine Status','—')+kv('Pallet Speed','—')+kv('Power','— kW');
+  if(b('robot'))       b('robot').innerHTML=kv('Machine Status','—')+kv('Robot Speed','—')+kv('Power','— kW')+kv('Ready Pallets','—')+kv('Ready Pkgs','—')+kv('Prepared Pkgs','—');
+  if(b('camera'))      b('camera').innerHTML=qbadge(null);
+  if(b('smartwatch'))  b('smartwatch').innerHTML=qbadge(null);
+  if(b('labeler'))     b('labeler').innerHTML=qbadge(null);
+  if(b('pick-area'))   b('pick-area').innerHTML=kv('Good Items','—','g');
+  if(b('scrap-area'))  b('scrap-area').innerHTML=kv('Scrap Items','—','b')+kv('Scrap Reason','—','b');
+}
+
+/* ── UPDATE CARDS FROM DATA ── */
+function setCard(id,act,cid,html){
+  const ae=document.getElementById('act-'+id);
+  const ce=document.getElementById('cid-'+id);
+  const be=document.getElementById('body-'+id);
+  if(!ae)return;
+  if(act)ae.textContent=act;
+  if(cid)ce.textContent=cid;
+  if(html!==null)be.innerHTML=html;
+}
+function setQC(id,ok){
+  const be=document.getElementById('body-'+id);
+  if(be)be.innerHTML=qbadge(ok);
+  const ce=document.getElementById('c-'+id);
+  if(!ce)return;
+  ce.classList.remove('qok','qbad');
+  if(ok===true) ce.classList.add('qok');
+  if(ok===false)ce.classList.add('qbad');
+}
+
+function applyData(d){
+  if(!d)return;
+  const lp=d['load-package'];
+  if(lp){const a=lp.attributes||{};
+    setCard('load-package',lp.activity,lp.case_id,
+      kv('Machine Status',a.machine_status||'—',stc(a.machine_status))+
+      kv('Charger Speed',a.charger_speed??'—')+
+      kv('Power',(a.power_kw??'—')+' kW'));
+    const sl=document.getElementById('sl-ld');
+    if(sl&&!sl._u&&a.charger_speed!=null){sl.value=a.charger_speed;document.getElementById('v-ld').textContent=a.charger_speed;}
+  }
+  const lt=d['load-pallets'];
+  if(lt){const a=lt.attributes||{};
+    setCard('load-pallet',lt.activity,lt.case_id,
+      kv('Machine Status',a.machine_status||'—',stc(a.machine_status))+
+      kv('Pallet Speed',a.pallet_speed??'—')+
+      kv('Power',(a.power_kw??'—')+' kW'));
+  }
+  const rb=d['robot'];
+  if(rb){const a=rb.attributes||{};
+    setCard('robot',rb.activity,rb.case_id,
+      kv('Machine Status',a.machine_status||'running',stc(a.machine_status||'running'))+
+      kv('Robot Speed',a.robot_speed??'—')+
+      kv('Power',(a.power_kw??'—')+' kW')+
+      kv('Ready Pallets',a.ready_pallets??'—')+
+      kv('Ready Pkgs',a.ready_packages??'—')+
+      kv('Prepared Pkgs',a.prepared_packages??'—'));
+    const sl=document.getElementById('sl-rb');
+    if(sl&&!sl._u&&a.robot_speed!=null){sl.value=a.robot_speed;document.getElementById('v-rb').textContent=a.robot_speed;}
+  }
+  const cam=d['camera'];
+  if(cam){setCard('camera',cam.activity,cam.case_id,null);setQC('camera',(cam.attributes||{}).quality_ok);}
+  const sw=d['smartwatch'];
+  if(sw){setCard('smartwatch',sw.activity,sw.case_id,null);setQC('smartwatch',(sw.attributes||{}).quality_ok);}
+  const lb=d['labeler'];
+  if(lb){setCard('labeler',lb.activity,lb.case_id,null);setQC('labeler',(lb.attributes||{}).quality_ok);}
+  const pk=d['pick-area'];
+  if(pk){const a=pk.attributes||{};
+    setCard('pick-area',pk.activity,pk.case_id,kv('Good Items',a.n_good!=null?Number(a.n_good).toLocaleString():'—','g'));}
+  const sc=d['scrap-area'];
+  if(sc){const a=sc.attributes||{};
+    setCard('scrap-area',sc.activity,sc.case_id,
+      kv('Scrap Items',a.n_scrap!=null?Number(a.n_scrap).toLocaleString():'—','b')+
+      kv('Scrap Reason',a.scrap_reason||'—','b'));}
+}
+
+/* ── POLL /line ── */
+let live=false;
+async function pollLine(){
+  try{
+    const r=await fetch(BASE+'/line',{signal:AbortSignal.timeout(2000), mode:"cors"});
+    if(!r.ok)throw new Error(r.status);
+    const d=await r.json();
+    applyData(d);
+    if(!live){
+      live=true;
+      document.getElementById('dot').className='dot live';
+      document.getElementById('conn-lbl').textContent='LIVE';
+      document.getElementById('loading').style.opacity='0';
+      setTimeout(()=>document.getElementById('loading').style.display='none',400);
+    }
+    document.getElementById('upd').textContent=new Date().toLocaleTimeString('en-GB',{hour12:false});
+  }catch(e){
+    live=false;
+    document.getElementById('dot').className='dot err';
+    document.getElementById('conn-lbl').textContent='DISCONNECTED';
+  }
+}
+
+/* ── POLL /threshold ── */
+let lastTh=null;
+async function pollThreshold(){
+  try{
+    const r=await fetch(BASE+'/threshold',{signal:AbortSignal.timeout(2000)});
+    if(!r.ok)return;
+    const d=await r.json();
+    const t=typeof d==='object'?d.threshold:d;
+    if(t!=null&&t!==lastTh){
+      lastTh=t;
+      const sl=document.getElementById('sl-th');
+      if(sl&&!sl._u){sl.value=t;document.getElementById('v-th').textContent=parseFloat(t).toFixed(2);}
+    }
+  }catch(e){}
+}
+
+/* ── POLL /automate ── */
+let lastAuto=null;
+async function pollAutomate(){
+  try{
+    const r=await fetch(BASE+'/automate',{signal:AbortSignal.timeout(2000)});
+    if(!r.ok)return;
+    const d=await r.json();
+    const val=typeof d==='object'?d.automate:d;
+    if(val==null||val===lastAuto)return;
+    lastAuto=val;
+    const on=val===true||val===1||val==='true'||val==='1'||val==='on';
+    if(on!==autopilot){
+      autopilot=on;
+      document.getElementById('ap-tog').checked=on;
+      apUI();
+      log('op','AUTOPILOT',`State synced from server: ${on?'ENABLED':'DISABLED'}`);
+    }
+  }catch(e){}
+}
+
+/* ── POLL /suggestions ── */
+async function pollSuggestions(){
+  try{
+    const r=await fetch(BASE+'/suggestions',{signal:AbortSignal.timeout(2000)});
+    if(!r.ok)return;
+    const d=await r.json();
+    const msgs=Array.isArray(d)?d:(d.suggestion?[d.suggestion]:[d.message||JSON.stringify(d)]);
+    const latest=msgs[msgs.length-1];
+    if(latest&&latest!==lastSug){lastSug=latest;log('ap','AUTOPILOT',latest);}
+  }catch(e){}
+}
+
+/* ── INIT ── */
+buildPipeline();
+apUI();
+
+setTimeout(()=>{
+  const l=document.getElementById('loading');
+  if(l.style.display!=='none'){
+    l.style.opacity='0';setTimeout(()=>l.style.display='none',400);
+    document.getElementById('dot').className='dot err';
+    document.getElementById('conn-lbl').textContent='NO CONNECTION';
+    log('er','ERR','Cannot reach the autopilot API at '+(BASE||window.location.origin));
+  }
+},5000);
+
+pollLine();
+pollThreshold();
+pollAutomate();
+setInterval(pollLine,500);
+setInterval(pollThreshold,2000);
+setInterval(pollAutomate,2000);
+setInterval(pollSuggestions,1000);
+log('op','SYSTEM','Interface initialized. Polling every 500 ms.');
+</script>
+</body>
+</html>
